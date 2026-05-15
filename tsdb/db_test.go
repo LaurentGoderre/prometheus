@@ -8337,10 +8337,28 @@ func testPanicOnApplyConfig(t *testing.T, scenario sampleTypeScenario) {
 
 func TestDiskFillingUpAfterDisablingOOO(t *testing.T) {
 	t.Parallel()
+	// The OOO-disable + compaction path exercised here is independent of the
+	// sample encoding, but each subtest runs two full compactions and is slow
+	// on CI. Iterating the entire sampleTypeScenarios map (7 entries × 2
+	// appender variants = 14 parallel subtests) has pushed the package over
+	// its 10-minute timeout (see
+	// https://github.com/prometheus/prometheus/issues/18630). Restrict the
+	// matrix to one scenario per distinct chunk encoder: float (XOR),
+	// integer histogram (histogram), and custom-buckets integer histogram
+	// (custom-buckets histogram). Float-histogram and gauge variants reuse
+	// the same encoders and are covered by other tests in this package.
+	scenarios := []struct {
+		name string
+		s    sampleTypeScenario
+	}{
+		{float, sampleTypeScenarios[float]},
+		{intHistogram, sampleTypeScenarios[intHistogram]},
+		{customBucketsIntHistogram, sampleTypeScenarios[customBucketsIntHistogram]},
+	}
 	for _, appV2 := range []bool{true, false} {
-		for name, scenario := range sampleTypeScenarios {
-			t.Run(fmt.Sprintf("sample=%v/appV2=%v", name, appV2), func(t *testing.T) {
-				testDiskFillingUpAfterDisablingOOO(t, scenario, func(db *DB, ctx context.Context) storage.LimitedAppenderV1 {
+		for _, sc := range scenarios {
+			t.Run(fmt.Sprintf("sample=%v/appV2=%v", sc.name, appV2), func(t *testing.T) {
+				testDiskFillingUpAfterDisablingOOO(t, sc.s, func(db *DB, ctx context.Context) storage.LimitedAppenderV1 {
 					if appV2 {
 						return storage.AppenderV2AsLimitedV1(db.AppenderV2(ctx))
 					}
