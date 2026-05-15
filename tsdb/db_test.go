@@ -8337,8 +8337,20 @@ func testPanicOnApplyConfig(t *testing.T, scenario sampleTypeScenario) {
 
 func TestDiskFillingUpAfterDisablingOOO(t *testing.T) {
 	t.Parallel()
+	// This test exercises the OOO-disable + compaction code path, which is
+	// independent of the sample type. Running every histogram variant from
+	// sampleTypeScenarios has been observed to push CI past its 10m timeout
+	// (see https://github.com/prometheus/prometheus/issues/18630). A
+	// representative subset — one float, one integer histogram, and one custom
+	// buckets histogram — keeps coverage of the encoder paths while keeping
+	// total runtime well below the timeout.
+	scenarios := map[string]sampleTypeScenario{
+		float:                     sampleTypeScenarios[float],
+		intHistogram:              sampleTypeScenarios[intHistogram],
+		customBucketsIntHistogram: sampleTypeScenarios[customBucketsIntHistogram],
+	}
 	for _, appV2 := range []bool{true, false} {
-		for name, scenario := range sampleTypeScenarios {
+		for name, scenario := range scenarios {
 			t.Run(fmt.Sprintf("sample=%v/appV2=%v", name, appV2), func(t *testing.T) {
 				testDiskFillingUpAfterDisablingOOO(t, scenario, func(db *DB, ctx context.Context) storage.LimitedAppenderV1 {
 					if appV2 {
